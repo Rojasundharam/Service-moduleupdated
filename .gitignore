@@ -10,6 +10,10 @@
 !.yarn/releases
 !.yarn/versions
 
+# lockfiles (keep only one package manager)
+pnpm-lock.yaml
+.pnpm-store/
+
 # testing
 /coverage
 
@@ -35,6 +39,19 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# turbo
+.turbo/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+
+# logs
+*.log
 
 # typescript
 *.tsbuildinfo
