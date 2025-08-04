@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(if exist .next rd /s /q .next)",
-      "Bash(powershell:*)"
+      "Bash(powershell:*)",
+      "Bash(git add:*)"
     ],
     "deny": []
   }

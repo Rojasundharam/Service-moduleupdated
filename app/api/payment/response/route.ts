@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hdfcPaymentService } from '@/lib/hdfc-payment';
 import { HDFCPaymentResponse } from '@/lib/types/payment';
 import { transactionTrackingService } from '@/lib/transaction-tracking';
+import { securityValidationService } from '@/lib/security-validation';
 
 export async function POST(request: NextRequest) {
   try {
@@ -60,11 +61,11 @@ export async function POST(request: NextRequest) {
       console.error('Error getting computed hash:', error);
     }
     
-    // TODO: Fix signature verification - temporarily allowing all responses for testing
+    // Verify signature to prevent tampering
     console.log('Signature verification result:', signatureValid);
     
     if (!signatureValid) {
-      console.warn('WARNING: Invalid signature in payment response (allowing for testing)', {
+      console.error('SECURITY ALERT: Invalid signature in payment response', {
         order_id: paymentResponse.order_id,
         received_signature: paymentResponse.signature,
         clientIP: request.headers.get('x-forwarded-for') || 'unknown',
@@ -72,11 +73,113 @@ export async function POST(request: NextRequest) {
         timestamp: new Date().toISOString()
       });
 
-      // TODO: Re-enable this check once signature verification is fixed
-      // return NextResponse.json(
-      //   { error: 'Invalid payment response signature' },
-      //   { status: 400 }
-      // );
+      // Log security violation
+      await transactionTrackingService.logSecurityEvent({
+        eventType: 'invalid_signature',
+        severity: 'critical',
+        description: 'Payment response received with invalid signature',
+        eventData: {
+          orderId: paymentResponse.order_id,
+          transactionId: paymentResponse.transaction_id,
+          receivedSignature: paymentResponse.signature
+        }
+      });
+
+      return NextResponse.json(
+        { error: 'Invalid payment response signature' },
+        { status: 400 }
+      );
+    }
+
+    // CRITICAL: Validate amount against original transaction
+    const originalTransaction = await transactionTrackingService.getTransactionByOrderId(paymentResponse.order_id);
+    
+    if (!originalTransaction) {
+      console.error('SECURITY ALERT: Payment response for unknown order', {
+        order_id: paymentResponse.order_id,
+        clientIP: request.headers.get('x-forwarded-for') || 'unknown',
+        timestamp: new Date().toISOString()
+      });
+
+      await transactionTrackingService.logSecurityEvent({
+        eventType: 'unknown_order_response',
+        severity: 'critical',
+        description: 'Payment response received for non-existent order',
+        eventData: {
+          orderId: paymentResponse.order_id,
+          amount: paymentResponse.amount
+        }
+      });
+
+      return NextResponse.json(
+        { error: 'Invalid order ID' },
+        { status: 400 }
+      );
+    }
+
+    // Validate amount matches original transaction
+    const originalAmount = parseFloat(originalTransaction.amount.toString());
+    const responseAmount = parseFloat(paymentResponse.amount);
+    
+    if (Math.abs(originalAmount - responseAmount) > 0.01) {
+      console.error('SECURITY ALERT: Payment amount manipulation detected', {
+        order_id: paymentResponse.order_id,
+        originalAmount,
+        responseAmount,
+        difference: responseAmount - originalAmount,
+        clientIP: request.headers.get('x-forwarded-for') || 'unknown',
+        timestamp: new Date().toISOString()
+      });
+
+      await transactionTrackingService.logSecurityEvent({
+        eventType: 'amount_manipulation',
+        severity: 'critical',
+        description: 'Payment response amount does not match original transaction',
+        eventData: {
+          orderId: paymentResponse.order_id,
+          originalAmount,
+          responseAmount,
+          difference: responseAmount - originalAmount
+        }
+      });
+
+      return NextResponse.json(
+        { error: 'Payment amount mismatch. Security violation logged.' },
+        { status: 400 }
+      );
+    }
+
+    // Comprehensive security validation including customer details
+    const securityValidation = await securityValidationService.validatePaymentResponse(
+      request,
+      {
+        orderId: paymentResponse.order_id,
+        transactionId: paymentResponse.transaction_id,
+        amount: paymentResponse.amount,
+        status: paymentResponse.status,
+        signature: paymentResponse.signature,
+        customerName: `${formData.get('first_name') || ''} ${formData.get('last_name') || ''}`.trim(),
+        customerEmail: paymentResponse.customer_email,
+        customerPhone: paymentResponse.customer_phone
+      }
+    );
+
+    if (!securityValidation.isValid) {
+      console.error('SECURITY ALERT: Payment response failed validation', {
+        orderId: paymentResponse.order_id,
+        errors: securityValidation.errors,
+        securityFlags: securityValidation.securityFlags,
+        clientIP: request.headers.get('x-forwarded-for') || 'unknown',
+        timestamp: new Date().toISOString()
+      });
+
+      return NextResponse.json(
+        { 
+          error: 'Payment validation failed',
+          details: securityValidation.errors
+        },
+        { status: 400 }
+      );
     }
 
     // If payment is successful, fetch complete transaction details from HDFC

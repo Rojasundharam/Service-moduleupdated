@@ -3,13 +3,14 @@ import { hdfcPaymentService } from '@/lib/hdfc-payment';
 import { HDFCPaymentSession } from '@/lib/types/payment';
 import { transactionTrackingService } from '@/lib/transaction-tracking';
 import { createClient } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
 
 export async function POST(request: NextRequest) {
   let body: any = {};
   
   try {
     body = await request.json();
-    const { amount, customerName, customerEmail, customerPhone, description, serviceId } = body;
+    const { amount, customerName, customerEmail, customerPhone, description, serviceId, userId } = body;
 
     // Validate required fields
     if (!amount || !customerName || !customerEmail || !customerPhone) {
@@ -19,17 +20,141 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+
+    // CRITICAL SECURITY: Get authenticated user from session
+    const cookieStore = cookies();
+    const sessionToken = cookieStore.get('session-token');
+    
+    let authenticatedUserId = userId;
+    let authenticatedUserData: any = null;
+
+    // Try to get user from session first
+    if (sessionToken) {
+      try {
+        const { data: session } = await supabase
+          .from('sessions')
+          .select('user_id, user_email, expires_at')
+          .eq('token', sessionToken.value)
+          .single();
+
+        if (session && new Date(session.expires_at) > new Date()) {
+          authenticatedUserId = session.user_id;
+          
+          // Get user profile data
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('id, email, full_name, phone')
+            .eq('id', session.user_id)
+            .single();
+            
+          if (profile) {
+            authenticatedUserData = profile;
+          }
+        }
+      } catch (error) {
+        console.error('Session validation error:', error);
+      }
+    }
+
+    // CRITICAL SECURITY: Validate customer details against authenticated user
+    if (authenticatedUserId && authenticatedUserData) {
+      // Use authenticated user data as the source of truth
+      const userData = authenticatedUserData;
+
+      // Validate email matches authenticated user
+      if (userData.email && customerEmail.toLowerCase() !== userData.email.toLowerCase()) {
+        console.error('SECURITY ALERT: Email mismatch detected', {
+          providedEmail: customerEmail,
+          authenticatedEmail: userData.email,
+          userId,
+          clientIP: request.headers.get('x-forwarded-for') || 'unknown',
+          timestamp: new Date().toISOString()
+        });
+
+        await transactionTrackingService.logSecurityEvent({
+          eventType: 'customer_email_manipulation',
+          severity: 'critical',
+          description: 'Customer email does not match authenticated user',
+          eventData: {
+            providedEmail: customerEmail,
+            authenticatedEmail: userData.email,
+            userId
+          }
+        });
+
+        return NextResponse.json(
+          { error: 'Customer email must match authenticated user' },
+          { status: 400 }
+        );
+      }
+
+      // Validate name if available in profile
+      if (userData.full_name && customerName.toLowerCase() !== userData.full_name.toLowerCase()) {
+        console.warn('Name mismatch detected', {
+          providedName: customerName,
+          profileName: userData.full_name
+        });
+        // Log but allow - names can have variations
+      }
+
+      // Validate phone if available
+      if (userData.phone) {
+        const normalizedProvidedPhone = customerPhone.replace(/[\s\-\+]/g, '');
+        const normalizedUserPhone = userData.phone.replace(/[\s\-\+]/g, '');
+        
+        if (!normalizedProvidedPhone.endsWith(normalizedUserPhone) && 
+            !normalizedUserPhone.endsWith(normalizedProvidedPhone)) {
+          console.error('SECURITY ALERT: Phone mismatch detected', {
+            providedPhone: customerPhone,
+            authenticatedPhone: userData.phone,
+            userId
+          });
+
+          await transactionTrackingService.logSecurityEvent({
+            eventType: 'customer_phone_manipulation',
+            severity: 'high',
+            description: 'Customer phone does not match authenticated user',
+            eventData: {
+              providedPhone: customerPhone,
+              authenticatedPhone: userData.phone,
+              userId
+            }
+          });
+
+          return NextResponse.json(
+            { error: 'Customer phone must match authenticated user' },
+            { status: 400 }
+          );
+        }
+      }
+    } else {
+      // If no userId provided, check if this is a service that requires authentication
+      if (serviceId) {
+        const { data: service } = await supabase
+          .from('services')
+          .select('requires_auth')
+          .eq('id', serviceId)
+          .single();
+
+        if (service?.requires_auth) {
+          return NextResponse.json(
+            { error: 'Authentication required for this service' },
+            { status: 401 }
+          );
+        }
+      }
+    }
+
     // CRITICAL SECURITY FIX: Server-side amount validation
     let validatedAmount = amount;
     let actualServiceName = description;
     
     // If this is a service payment, validate against database
     if (serviceId) {
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!
-      );
-
       const { data: service, error: serviceError } = await supabase
         .from('services')
         .select('id, name, amount, currency, payment_method, status')
@@ -81,6 +206,52 @@ export async function POST(request: NextRequest) {
       // Use validated amount and service name
       validatedAmount = serviceAmount;
       actualServiceName = `Payment for ${service.name}`;
+
+      // CRITICAL: Validate customer details against service request if exists
+      const { data: serviceRequest } = await supabase
+        .from('service_requests')
+        .select('user_id, email, full_name, phone_number, status')
+        .eq('service_id', serviceId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      if (serviceRequest) {
+        // Validate email matches service request
+        if (serviceRequest.email && customerEmail.toLowerCase() !== serviceRequest.email.toLowerCase()) {
+          console.error('SECURITY ALERT: Email manipulation in service request payment', {
+            serviceId,
+            providedEmail: customerEmail,
+            serviceRequestEmail: serviceRequest.email,
+            clientIP: request.headers.get('x-forwarded-for') || 'unknown',
+            timestamp: new Date().toISOString()
+          });
+
+          await transactionTrackingService.logSecurityEvent({
+            eventType: 'service_request_email_manipulation',
+            severity: 'critical',
+            description: 'Email does not match service request',
+            eventData: {
+              serviceId,
+              providedEmail: customerEmail,
+              serviceRequestEmail: serviceRequest.email
+            }
+          });
+
+          return NextResponse.json(
+            { error: 'Customer email must match service request' },
+            { status: 400 }
+          );
+        }
+
+        // Use service request details as source of truth
+        console.log('Using service request details for payment:', {
+          serviceId,
+          email: serviceRequest.email,
+          name: serviceRequest.full_name
+        });
+      }
     }
 
     // Validate amount

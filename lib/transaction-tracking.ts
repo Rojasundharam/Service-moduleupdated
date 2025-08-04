@@ -707,6 +707,29 @@ export class TransactionTrackingService {
   }
 
   /**
+   * Get transaction by order ID (returns the latest transaction)
+   */
+  async getTransactionByOrderId(orderId: string): Promise<TransactionDetail | null> {
+    const { data, error } = await this.supabase
+      .from('transaction_details')
+      .select('*')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return null; // No rows returned
+      }
+      console.error('Error fetching transaction by order ID:', error);
+      throw new Error(`Failed to get transaction: ${error.message}`);
+    }
+
+    return data;
+  }
+
+  /**
    * Get transaction details by order ID
    */
   async getTransactionDetails(orderId: string): Promise<TransactionDetail[]> {
