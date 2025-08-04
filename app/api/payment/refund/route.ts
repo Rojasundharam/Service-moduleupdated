@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hdfcPaymentService } from '@/lib/hdfc-payment';
 import { HDFCRefundRequest } from '@/lib/types/payment';
-<<<<<<< HEAD
 import { createClient } from '@supabase/supabase-js';
-=======
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,7 +24,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-<<<<<<< HEAD
     // SECURITY FIX: Validate refund amount against original transaction
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -35,159 +31,69 @@ export async function POST(request: NextRequest) {
     );
 
     // Get original transaction details
-    const { data: originalTransaction, error: transactionError } = await supabase
+    const { data: transaction, error: transactionError } = await supabase
       .from('transaction_details')
-      .select('*')
+      .select('transaction_amount, status')
       .eq('order_id', order_id)
       .single();
 
-    if (transactionError || !originalTransaction) {
-      console.error('SECURITY ALERT: Refund attempted for non-existent transaction', {
-        orderId: order_id,
-        requestedRefund: refund_amount,
-        clientIP: request.headers.get('x-forwarded-for') || 'unknown',
-        userAgent: request.headers.get('user-agent') || 'unknown'
-      });
-
+    if (transactionError || !transaction) {
       return NextResponse.json(
-        { error: 'Transaction not found. Cannot process refund.' },
+        { error: 'Original transaction not found' },
+        { status: 404 }
+      );
+    }
+
+    // Validate transaction status
+    if (transaction.status !== 'CHARGED') {
+      return NextResponse.json(
+        { error: 'Transaction is not in CHARGED status. Cannot process refund.' },
         { status: 400 }
       );
     }
 
-    // SECURITY: Validate refund amount doesn't exceed original payment
-    const originalAmount = originalTransaction.amount || 0;
+    // Validate refund amount doesn't exceed original amount
+    const originalAmount = transaction.transaction_amount || 0;
     if (refund_amount > originalAmount) {
-      console.error('SECURITY ALERT: Refund amount exceeds original payment', {
-        orderId: order_id,
-        originalAmount,
-        requestedRefund: refund_amount,
-        clientIP: request.headers.get('x-forwarded-for') || 'unknown',
-        userAgent: request.headers.get('user-agent') || 'unknown',
-        timestamp: new Date().toISOString()
-      });
-
       return NextResponse.json(
         { 
-          error: 'Refund amount cannot exceed original payment amount.',
+          error: 'Refund amount cannot exceed original transaction amount',
           originalAmount,
-          requestedAmount: refund_amount
+          requestedRefund: refund_amount
         },
         { status: 400 }
       );
     }
 
-    // SECURITY: Check if transaction was successful (can only refund successful payments)
-    if (originalTransaction.status !== 'CHARGED' && originalTransaction.status !== 'completed') {
-      return NextResponse.json(
-        { error: 'Can only refund successful payments.' },
-        { status: 400 }
-      );
-    }
-
-    // SECURITY: Check for existing refunds to prevent duplicate refunds
-    const { data: existingRefunds, error: refundError } = await supabase
-      .from('refund_requests')
-      .select('*')
-      .eq('order_id', order_id);
-
-    if (existingRefunds && existingRefunds.length > 0) {
-      const totalRefunded = existingRefunds.reduce((sum, refund) => sum + (refund.refund_amount || 0), 0);
-      if (totalRefunded + refund_amount > originalAmount) {
-        return NextResponse.json(
-          { 
-            error: 'Total refund amount would exceed original payment.',
-            originalAmount,
-            alreadyRefunded: totalRefunded,
-            requestedRefund: refund_amount,
-            maxAllowedRefund: originalAmount - totalRefunded
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-=======
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     // Prepare refund data with required HDFC fields
     const refundData: HDFCRefundRequest = {
       order_id,
-      refund_amount: hdfcPaymentService.formatAmount(refund_amount),
+      refund_amount: refund_amount.toString(),
       refund_note: refund_note || `Refund for order ${order_id}`,
     };
 
-<<<<<<< HEAD
     console.log('Processing HDFC refund with validated data:', {
       order_id,
       refund_amount: refundData.refund_amount,
       original_amount: originalAmount,
       validated: true
-=======
-    console.log('Processing HDFC refund:', {
+    });
+
+    // Process refund through HDFC
+    const refundResult = await hdfcPaymentService.processRefund(refundData);
+
+    // Log refund result
+    console.log('Refund processed:', refundResult);
+
+    return NextResponse.json({
+      success: true,
+      refund: refundResult,
       order_id,
-      refund_amount: refundData.refund_amount
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
-    });
-
-    // Process refund with HDFC
-    const refundResponse = await hdfcPaymentService.processRefund(refundData);
-
-<<<<<<< HEAD
-    // Store refund record in database for audit trail
-    try {
-      await supabase
-        .from('refund_requests')
-        .insert([
-          {
-            order_id,
-            original_transaction_id: originalTransaction.id,
-            refund_amount: refund_amount,
-            refund_note: refund_note || `Refund for order ${order_id}`,
-            hdfc_refund_id: refundResponse.refund_id,
-            hdfc_refund_ref_no: refundResponse.refund_ref_no,
-            status: refundResponse.status,
-            created_at: new Date().toISOString(),
-            client_ip: request.headers.get('x-forwarded-for') || 'unknown',
-            user_agent: request.headers.get('user-agent') || 'unknown'
-          }
-        ]);
-    } catch (dbError) {
-      console.warn('Failed to store refund record:', dbError);
-      // Continue with successful refund response even if logging fails
-    }
-
-=======
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
-    console.log('HDFC refund processed successfully:', {
-      refund_id: refundResponse.refund_id,
-      order_id: refundResponse.order_id,
-      refund_ref_no: refundResponse.refund_ref_no,
-      status: refundResponse.status
-    });
-
-<<<<<<< HEAD
-    return NextResponse.json({
-      success: true,
-      refund: refundResponse,
-      message: 'Refund processed successfully',
-      validation: {
-        originalAmount,
-        refundAmount: refund_amount,
-        validated: true
-      }
-=======
-    // Here you would typically save the refund response to your database
-    // Example: await saveRefundResponse(refundResponse);
-
-    return NextResponse.json({
-      success: true,
-      refund: refundResponse,
-      message: 'Refund processed successfully'
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
+      refund_amount
     });
 
   } catch (error) {
-    console.error('HDFC refund processing error:', error);
+    console.error('Refund processing error:', error);
     
     return NextResponse.json(
       {

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(if exist .next rd /s /q .next)",
+      "Bash(powershell:*)"
+    ],
+    "deny": []
+  }
+}

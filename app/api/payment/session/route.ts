@@ -2,21 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hdfcPaymentService } from '@/lib/hdfc-payment';
 import { HDFCPaymentSession } from '@/lib/types/payment';
 import { transactionTrackingService } from '@/lib/transaction-tracking';
-<<<<<<< HEAD
 import { createClient } from '@supabase/supabase-js';
-=======
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
 
 export async function POST(request: NextRequest) {
   let body: any = {};
   
   try {
     body = await request.json();
-<<<<<<< HEAD
     const { amount, customerName, customerEmail, customerPhone, description, serviceId } = body;
-=======
-    const { amount, customerName, customerEmail, customerPhone, description } = body;
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
 
     // Validate required fields
     if (!amount || !customerName || !customerEmail || !customerPhone) {
@@ -26,7 +19,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-<<<<<<< HEAD
     // CRITICAL SECURITY FIX: Server-side amount validation
     let validatedAmount = amount;
     let actualServiceName = description;
@@ -93,10 +85,6 @@ export async function POST(request: NextRequest) {
 
     // Validate amount
     if (isNaN(validatedAmount) || validatedAmount <= 0) {
-=======
-    // Validate amount
-    if (isNaN(amount) || amount <= 0) {
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       return NextResponse.json(
         { error: 'Invalid amount. Must be a positive number.' },
         { status: 400 }
@@ -127,7 +115,6 @@ export async function POST(request: NextRequest) {
     // Parse customer name
     const { firstName, lastName } = hdfcPaymentService.parseCustomerName(customerName);
 
-<<<<<<< HEAD
     // FIX: Get consistent base URL with fallbacks
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 
                    process.env.NEXT_PUBLIC_BASE_URL || 
@@ -147,7 +134,7 @@ export async function POST(request: NextRequest) {
       customer_email: customerEmail,
       customer_phone: customerPhone,
       payment_page_client_id: process.env.HDFC_PAYMENT_PAGE_CLIENT_ID || process.env.HDFC_MERCHANT_ID!,
-      return_url: `${baseUrl}/payment/success?order_id=${orderId}`,
+              return_url: `${baseUrl}/api/payment/response`,
       description: actualServiceName,
       first_name: firstName,
       last_name: lastName
@@ -166,7 +153,17 @@ export async function POST(request: NextRequest) {
     // Create payment session via HDFC
     const result = await hdfcPaymentService.createPaymentSession(sessionData);
 
-    if (result && (result.session_id || result.payment_links || result.redirect_url)) {
+    // Map HDFC response to expected format
+    const mappedResult = {
+      ...result,
+      session_id: result.id, // Map 'id' to 'session_id'
+      redirect_url: result.payment_links?.web, // Map payment link
+    };
+
+    console.log('HDFC Session Response:', result);
+    console.log('Mapped Response:', mappedResult);
+
+    if (mappedResult && (mappedResult.session_id || mappedResult.payment_links || mappedResult.redirect_url)) {
       // Store transaction details for validation
       await transactionTrackingService.createTransaction({
         orderId,
@@ -174,9 +171,8 @@ export async function POST(request: NextRequest) {
         amount: validatedAmount, // Store validated amount
         currency: 'INR',
         customerEmail,
-        customerPhone,
         status: 'initiated',
-        sessionData: result,
+        sessionData: mappedResult,
         serviceId: serviceId || null,
         securityFlags: {
           amountValidated: true,
@@ -187,7 +183,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        session: result,
+        session: mappedResult,
         order_id: orderId,
         amount: validatedAmount // Return validated amount
       });
@@ -238,145 +234,6 @@ export async function POST(request: NextRequest) {
         error: 'Failed to create payment session',
         message: errorMessage,
         debug: process.env.NODE_ENV === 'development' ? debugInfo : undefined
-=======
-    // Prepare session data
-    const sessionData: HDFCPaymentSession = {
-      order_id: orderId,
-      amount: hdfcPaymentService.formatAmount(amount),
-      customer_id: customerId,
-      customer_email: customerEmail,
-      customer_phone: hdfcPaymentService.formatPhoneNumber(customerPhone),
-      payment_page_client_id: process.env.HDFC_PAYMENT_PAGE_CLIENT_ID || process.env.HDFC_MERCHANT_ID!,
-      return_url: hdfcPaymentService.getReturnUrl(),
-      description: description || `Payment for order ${orderId}`,
-      first_name: firstName,
-      last_name: lastName,
-    };
-
-    console.log('Creating payment session:', { orderId, amount: sessionData.amount });
-
-    // Try to create tracked payment session in database, but don't fail if tracking unavailable
-    let paymentSessionId = null;
-    let finalOrderId = orderId; // Use the generated order ID initially
-    
-    try {
-      paymentSessionId = await transactionTrackingService.createPaymentSession({
-        orderId,
-        customerId,
-        customerEmail,
-        customerPhone,
-        firstName,
-        lastName,
-        amount: parseFloat(sessionData.amount),
-        currency: 'INR',
-        description: sessionData.description,
-        testCaseId: body.testCaseId, // Optional test case ID from request
-        testScenario: body.testScenario // Optional test scenario from request
-      });
-      console.log('Payment session tracked in database:', paymentSessionId);
-    } catch (trackingError) {
-      console.warn('Payment session tracking failed (continuing without tracking):', trackingError);
-      
-      // If the error is due to duplicate order ID, try to generate a new one using database
-      if (trackingError.message && trackingError.message.includes('duplicate') || 
-          trackingError.message && trackingError.message.includes('already exists')) {
-        try {
-          console.log('Attempting to generate unique order ID using database function...');
-          finalOrderId = await transactionTrackingService.generateUniqueOrderId();
-          
-          // Update session data with new order ID
-          sessionData.order_id = finalOrderId;
-          sessionData.description = description || `Payment for order ${finalOrderId}`;
-          
-          console.log('Generated new unique order ID:', finalOrderId);
-          
-          // Try to create payment session again with new order ID
-          paymentSessionId = await transactionTrackingService.createPaymentSession({
-            orderId: finalOrderId,
-            customerId,
-            customerEmail,
-            customerPhone,
-            firstName,
-            lastName,
-            amount: parseFloat(sessionData.amount),
-            currency: 'INR',
-            description: sessionData.description,
-            testCaseId: body.testCaseId,
-            testScenario: body.testScenario
-          });
-          console.log('Payment session tracked in database with new order ID:', paymentSessionId);
-        } catch (retryError) {
-          console.warn('Failed to generate unique order ID, continuing without tracking:', retryError);
-          // Continue without tracking - don't fail the payment
-        }
-      } else {
-        // Continue without tracking - don't fail the payment
-      }
-    }
-
-    // Create payment session with HDFC
-    const sessionResponse = await hdfcPaymentService.createPaymentSession(sessionData);
-
-    // Try to update session with HDFC response, but don't fail if tracking unavailable
-    if (paymentSessionId) {
-      try {
-        await transactionTrackingService.updateSessionResponse(finalOrderId, sessionResponse);
-      } catch (updateError) {
-        console.warn('Failed to update session response in tracking:', updateError);
-        // Continue - don't fail the payment
-      }
-    }
-
-    // Log successful session creation
-    console.log('Payment session created successfully:', {
-      session_id: sessionResponse.session_id,
-      order_id: sessionResponse.order_id,
-      database_session_id: paymentSessionId
-    });
-
-    // Handle HDFC response format - extract proper redirect URL
-    const redirectUrl = sessionResponse.redirect_url || 
-                       sessionResponse.payment_links?.web || 
-                       (sessionResponse.session_id ? `${process.env.HDFC_ENVIRONMENT === 'sandbox' ? 'https://smartgatewayuat.hdfcbank.com' : 'https://smartgateway.hdfcbank.com'}/pay/${sessionResponse.session_id}` : null);
-
-    // Extract session ID from HDFC response
-    const sessionId = sessionResponse.session_id || sessionResponse.id;
-
-    return NextResponse.json({
-      success: true,
-      session: {
-        ...sessionResponse,
-        session_id: sessionId,
-        redirect_url: redirectUrl
-      },
-      order_id: finalOrderId,
-      redirect_url: redirectUrl,
-      tracking_id: paymentSessionId
-    });
-
-  } catch (error) {
-    console.error('Payment session creation error:', error);
-    
-    // Log security event for session creation failure (with safe body access)
-    try {
-      if (body?.orderId) {
-        await transactionTrackingService.logSecurityEvent({
-          eventType: 'session_creation_failure',
-          severity: 'medium',
-          description: `Failed to create payment session: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          orderId: body.orderId,
-          eventData: { error: error instanceof Error ? error.message : 'Unknown error', body }
-        });
-      }
-    } catch (logError) {
-      console.error('Failed to log security event:', logError);
-    }
-    
-    return NextResponse.json(
-      {
-        error: 'Failed to create payment session',
-        message: error instanceof Error ? error.message : 'Unknown error occurred'
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       },
       { status: 500 }
     );

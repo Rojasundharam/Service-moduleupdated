@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/utils/supabase/server';
+import { createClient } from '@supabase/supabase-js';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const orderId = searchParams.get('order_id');
-    const transactionId = searchParams.get('transaction_id');
 
     if (!orderId) {
       return NextResponse.json(
@@ -14,7 +13,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-<<<<<<< HEAD
     // SECURITY: Validate order ID format to prevent injection
     if (!/^[A-Za-z0-9_-]+$/.test(orderId)) {
       return NextResponse.json(
@@ -24,393 +22,172 @@ export async function GET(request: NextRequest) {
     }
 
     // Create Supabase client
-    const supabase = await createClient();
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
 
-    // SECURITY FIX: Get validated payment data from database instead of URL parameters
-    // First, try to get transaction details from our secure database
+    // Get transaction details
     const { data: transactionDetails, error: transactionError } = await supabase
       .from('transaction_details')
       .select('*')
       .eq('order_id', orderId)
-=======
-    // Create Supabase client
-    const supabase = await createClient();
+      .single();
 
-    // Fetch service request and payment data
-    const { data: serviceRequest, error } = await supabase
+    // Also try to get service request data
+    const { data: serviceRequest, error: serviceError } = await supabase
       .from('service_requests')
       .select(`
-        *,
+        id,
         services (
+          id,
           name,
-          description,
-          amount,
-          currency,
-          payment_method
+          amount
         )
       `)
       .eq('id', orderId.replace('ORD', '')) // Try to match service request
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       .single();
 
     let paymentData = {
       orderId,
-      transactionId: transactionId || 'N/A',
-<<<<<<< HEAD
+      transactionId: transactionDetails?.transaction_id || 'N/A',
       amount: '0.00', // Default to 0, will be overridden by database data
-=======
-      amount: '100.00',
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       currency: 'INR',
       paymentMethod: 'HDFC SmartGateway',
       serviceName: 'Service Request',
-      serviceDescription: 'Payment for service request',
-      date: new Date().toLocaleDateString(),
-      time: new Date().toLocaleTimeString(),
-      status: 'Completed'
+      status: 'Completed',
+      transactionDate: new Date().toISOString(),
+      bankReference: transactionDetails?.bank_ref_no || 'N/A',
+      customerEmail: transactionDetails?.customer_email || 'N/A',
+      customerPhone: transactionDetails?.customer_phone || 'N/A'
     };
 
-<<<<<<< HEAD
     // SECURITY: Use validated data from transaction_details table
     if (transactionDetails) {
       paymentData = {
         ...paymentData,
-        amount: transactionDetails.amount?.toFixed(2) || '0.00',
-        currency: transactionDetails.currency || 'INR',
-        transactionId: transactionDetails.hdfc_order_id || transactionId || 'N/A',
-        date: new Date(transactionDetails.created_at).toLocaleDateString(),
-        time: new Date(transactionDetails.created_at).toLocaleTimeString()
+        amount: (transactionDetails.transaction_amount || 0).toFixed(2),
+        status: transactionDetails.status || 'Completed',
+        transactionDate: transactionDetails.transaction_date || new Date().toISOString(),
+        bankReference: transactionDetails.bank_ref_no || 'N/A',
+        customerEmail: transactionDetails.customer_email || 'N/A',
+        customerPhone: transactionDetails.customer_phone || 'N/A'
       };
-
-      // If there's a service ID, get service details securely
-      if (transactionDetails.service_id) {
-        const { data: service, error: serviceError } = await supabase
-          .from('services')
-          .select('name, description, amount, currency')
-          .eq('id', transactionDetails.service_id)
-          .single();
-
-        if (service) {
-          paymentData.serviceName = service.name;
-          paymentData.serviceDescription = service.description || 'Payment for service request';
-          // SECURITY: Use service amount as the authoritative source
-          paymentData.amount = service.amount?.toFixed(2) || paymentData.amount;
-          paymentData.currency = service.currency || paymentData.currency;
-        }
-      }
-    } else {
-      // Fallback: Try to get service request data (legacy compatibility)
-      const { data: serviceRequest, error } = await supabase
-        .from('service_requests')
-        .select(`
-          *,
-          services (
-            name,
-            description,
-            amount,
-            currency,
-            payment_method
-          )
-        `)
-        .eq('id', orderId.replace('ORD', '')) // Try to match service request
-        .single();
-
-      // If we found service request data, use it (with validation)
-      if (serviceRequest && serviceRequest.services) {
-        paymentData = {
-          ...paymentData,
-          amount: serviceRequest.services.amount?.toFixed(2) || '0.00',
-          currency: serviceRequest.services.currency || 'INR',
-          serviceName: serviceRequest.services.name || 'Service Request',
-          serviceDescription: serviceRequest.services.description || 'Payment for service request'
-        };
-      }
     }
 
-    // SECURITY: Ignore URL parameters for amount and service data - use database only
-    // This prevents manipulation of receipt data via URL tampering
-    console.log('Receipt generated with validated data:', {
-      orderId: paymentData.orderId,
-      amount: paymentData.amount,
-      serviceName: paymentData.serviceName,
-      source: transactionDetails ? 'transaction_details' : 'service_request'
-    });
-
-    // SECURITY: Log receipt access for audit trail
-    try {
-      const clientIP = request.headers.get('x-forwarded-for') || 'unknown';
-      const userAgent = request.headers.get('user-agent') || 'unknown';
-      
-      console.log('Receipt accessed:', {
-        orderId,
-        amount: paymentData.amount,
-        clientIP,
-        userAgent,
-        timestamp: new Date().toISOString()
-      });
-    } catch (logError) {
-      console.warn('Failed to log receipt access:', logError);
-    }
-
-    return NextResponse.json({
-      success: true,
-      receipt: paymentData
-=======
     // If we found service request data, use it
     if (serviceRequest && serviceRequest.services) {
       paymentData = {
         ...paymentData,
-        amount: serviceRequest.services.amount?.toFixed(2) || '100.00',
-        currency: serviceRequest.services.currency || 'INR',
-        serviceName: serviceRequest.services.name || 'Service Request',
-        serviceDescription: serviceRequest.services.description || 'Payment for service request'
+        amount: (serviceRequest.services as any).amount?.toFixed(2) || '100.00',
+        serviceName: (serviceRequest.services as any).name || 'Service Request'
       };
     }
 
-    // Try to get stored payment data from localStorage (for recent payments)
-    // This is passed via URL parameters from the success page
-    const amountParam = searchParams.get('amount');
-    const serviceParam = searchParams.get('service');
-    
-    if (amountParam) {
-      paymentData.amount = amountParam;
-    }
-    if (serviceParam) {
-      paymentData.serviceName = decodeURIComponent(serviceParam);
-    }
-
     // Generate receipt HTML
-    const receiptHtml = generateReceiptHtml(paymentData);
+    const receiptHtml = `
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Payment Receipt - ${orderId}</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
+          .receipt { max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+          .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 20px; margin-bottom: 30px; }
+          .logo { font-size: 24px; font-weight: bold; color: #333; }
+          .receipt-title { font-size: 18px; color: #666; margin-top: 10px; }
+          .details { margin-bottom: 30px; }
+          .row { display: flex; justify-content: space-between; margin-bottom: 10px; padding: 8px 0; border-bottom: 1px solid #eee; }
+          .label { font-weight: bold; color: #333; }
+          .value { color: #666; }
+          .amount { font-size: 20px; font-weight: bold; color: #2c5aa0; }
+          .status { padding: 5px 15px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+          .status.completed { background: #d4edda; color: #155724; }
+          .footer { text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px; }
+          @media print { body { background: white; } .receipt { box-shadow: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="receipt">
+          <div class="header">
+            <div class="logo">JKKN Institutions</div>
+            <div class="receipt-title">Payment Receipt</div>
+          </div>
+          
+          <div class="details">
+            <div class="row">
+              <span class="label">Order ID:</span>
+              <span class="value">${paymentData.orderId}</span>
+            </div>
+            <div class="row">
+              <span class="label">Transaction ID:</span>
+              <span class="value">${paymentData.transactionId}</span>
+            </div>
+            <div class="row">
+              <span class="label">Service:</span>
+              <span class="value">${paymentData.serviceName}</span>
+            </div>
+            <div class="row">
+              <span class="label">Amount:</span>
+              <span class="value amount">₹${paymentData.amount}</span>
+            </div>
+            <div class="row">
+              <span class="label">Currency:</span>
+              <span class="value">${paymentData.currency}</span>
+            </div>
+            <div class="row">
+              <span class="label">Payment Method:</span>
+              <span class="value">${paymentData.paymentMethod}</span>
+            </div>
+            <div class="row">
+              <span class="label">Status:</span>
+              <span class="value">
+                <span class="status completed">${paymentData.status}</span>
+              </span>
+            </div>
+            <div class="row">
+              <span class="label">Bank Reference:</span>
+              <span class="value">${paymentData.bankReference}</span>
+            </div>
+            <div class="row">
+              <span class="label">Transaction Date:</span>
+              <span class="value">${new Date(paymentData.transactionDate).toLocaleString('en-IN')}</span>
+            </div>
+            <div class="row">
+              <span class="label">Customer Email:</span>
+              <span class="value">${paymentData.customerEmail}</span>
+            </div>
+            <div class="row">
+              <span class="label">Customer Phone:</span>
+              <span class="value">${paymentData.customerPhone}</span>
+            </div>
+          </div>
+          
+          <div class="footer">
+            <p>Thank you for your payment!</p>
+            <p>This is a computer-generated receipt. No signature required.</p>
+            <p>For any queries, please contact our support team.</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
 
-    // Return HTML response for printing/saving as PDF
-    return new Response(receiptHtml, {
+    return new NextResponse(receiptHtml, {
       headers: {
         'Content-Type': 'text/html',
-        'Content-Disposition': `inline; filename="receipt-${orderId}.html"`
+        'Cache-Control': 'no-cache, no-store, must-revalidate'
       }
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     });
 
   } catch (error) {
     console.error('Receipt generation error:', error);
-<<<<<<< HEAD
     
     return NextResponse.json(
-      {
-        error: 'Failed to generate receipt',
-        message: error instanceof Error ? error.message : 'Unknown error occurred'
-      },
-=======
-    return NextResponse.json(
       { error: 'Failed to generate receipt' },
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       { status: 500 }
     );
   }
-}
-
-function generateReceiptHtml(data: {
-  orderId: string;
-  transactionId: string;
-  amount: string;
-  currency: string;
-  paymentMethod: string;
-  serviceName: string;
-  serviceDescription: string;
-  date: string;
-  time: string;
-  status: string;
-}) {
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment Receipt - ${data.orderId}</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            max-width: 600px;
-            margin: 0 auto;
-            padding: 20px;
-            line-height: 1.6;
-            color: #333;
-        }
-        .receipt-header {
-            text-align: center;
-            border-bottom: 2px solid #2563eb;
-            padding-bottom: 20px;
-            margin-bottom: 30px;
-        }
-        .receipt-title {
-            color: #2563eb;
-            font-size: 28px;
-            font-weight: bold;
-            margin: 0 0 10px 0;
-        }
-        .receipt-subtitle {
-            color: #6b7280;
-            font-size: 16px;
-            margin: 0;
-        }
-        .receipt-body {
-            margin-bottom: 30px;
-        }
-        .detail-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 12px 0;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        .detail-row:last-child {
-            border-bottom: none;
-        }
-        .detail-label {
-            font-weight: 600;
-            color: #374151;
-        }
-        .detail-value {
-            font-family: 'Courier New', monospace;
-            color: #1f2937;
-        }
-        .service-section {
-            background-color: #f9fafb;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 20px 0;
-            border-left: 4px solid #2563eb;
-        }
-        .amount-row {
-            background-color: #f3f4f6;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 20px 0;
-        }
-        .amount-row .detail-value {
-            font-size: 20px;
-            font-weight: bold;
-            color: #059669;
-        }
-        .status-completed {
-            color: #059669;
-            font-weight: bold;
-        }
-        .receipt-footer {
-            text-align: center;
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px solid #e5e7eb;
-            color: #6b7280;
-            font-size: 14px;
-        }
-        .print-btn {
-            background-color: #2563eb;
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            border-radius: 6px;
-            font-size: 16px;
-            cursor: pointer;
-            margin: 20px 0;
-            display: block;
-            margin-left: auto;
-            margin-right: auto;
-        }
-        .print-btn:hover {
-            background-color: #1d4ed8;
-        }
-        @media print {
-            .print-btn {
-                display: none;
-            }
-            body {
-                margin: 0;
-                padding: 0;
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="receipt-header">
-        <h1 class="receipt-title">Payment Receipt</h1>
-        <p class="receipt-subtitle">JKKN Service Management System</p>
-    </div>
-
-    <div class="receipt-body">
-        <div class="service-section">
-            <h3 style="margin: 0 0 10px 0; color: #2563eb;">Service Details</h3>
-            <div class="detail-row">
-                <span class="detail-label">Service:</span>
-                <span class="detail-value">${data.serviceName}</span>
-            </div>
-            <div class="detail-row">
-                <span class="detail-label">Description:</span>
-                <span class="detail-value">${data.serviceDescription}</span>
-            </div>
-        </div>
-
-        <div class="detail-row">
-            <span class="detail-label">Order ID:</span>
-            <span class="detail-value">${data.orderId}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Transaction ID:</span>
-            <span class="detail-value">${data.transactionId}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Date:</span>
-            <span class="detail-value">${data.date}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Time:</span>
-            <span class="detail-value">${data.time}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Payment Method:</span>
-            <span class="detail-value">${data.paymentMethod}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Status:</span>
-            <span class="detail-value status-completed">${data.status}</span>
-        </div>
-        
-        <div class="amount-row">
-            <div class="detail-row">
-                <span class="detail-label">Amount Paid:</span>
-                <span class="detail-value">${data.currency} ${data.amount}</span>
-            </div>
-        </div>
-    </div>
-
-    <button class="print-btn" onclick="window.print()">
-        🖨️ Print Receipt
-    </button>
-
-    <div class="receipt-footer">
-        <p><strong>Thank you for your payment!</strong></p>
-        <p>This is a computer generated receipt and does not require a signature.</p>
-        <p>For any queries, please contact support with your transaction ID: <strong>${data.transactionId}</strong></p>
-        <p>Generated on: ${new Date().toLocaleString()}</p>
-        <br>
-        <p style="font-size: 12px; color: #9ca3af;">
-            JKKN Service Management System - Digital Receipt<br>
-            This receipt serves as proof of payment for your service request.
-        </p>
-    </div>
-
-    <script>
-        // Auto-print option
-        if (window.location.hash === '#print') {
-            window.print();
-        }
-        
-        // Save as PDF option
-        function savePDF() {
-            window.print();
-        }
-    </script>
-</body>
-</html>
-  `;
 } 

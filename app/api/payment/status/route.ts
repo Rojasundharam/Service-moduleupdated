@@ -1,123 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hdfcPaymentService } from '@/lib/hdfc-payment';
+import { transactionTrackingService } from '@/lib/transaction-tracking';
 
-// GET method for order status (HDFC API requirement)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const order_id = searchParams.get('order_id');
+    const orderId = searchParams.get('order_id');
 
-    if (!order_id) {
+    if (!orderId) {
       return NextResponse.json(
-        { error: 'Missing required parameter: order_id' },
+        { error: 'Order ID is required' },
         { status: 400 }
       );
     }
 
-    console.log('Checking HDFC payment status for order:', order_id);
+    console.log('Checking payment status for order:', orderId);
 
-    // Get payment status from HDFC
-    const statusResponse = await hdfcPaymentService.getPaymentStatus(order_id);
+    // Get transaction details from database (returns an array)
+    const transactions = await transactionTrackingService.getTransactionDetails(orderId);
 
-    console.log('HDFC payment status response (exact format):', {
-      order_id: statusResponse.order_id,
-      status: statusResponse.status,
-      status_id: statusResponse.status_id,
-      txn_id: statusResponse.txn_id,
-      amount: statusResponse.amount,
-      currency: statusResponse.currency,
-      payment_method: statusResponse.payment_method
-    });
-
-    // Return the exact HDFC response format
-    return NextResponse.json({
-      success: true,
-      // Return the exact HDFC format as primary response
-      ...statusResponse,
-      // Also include simplified format for backward compatibility
-      payment_status: {
-        order_id: statusResponse.order_id,
-        status: statusResponse.status || statusResponse.order_status,
-        transaction_id: statusResponse.txn_id || statusResponse.transaction_id,
-        amount: statusResponse.amount,
-        currency: statusResponse.currency,
-        payment_method: statusResponse.payment_method,
-        customer_id: statusResponse.customer_id,
-        merchant_id: statusResponse.merchant_id,
-        created_at: statusResponse.date_created || statusResponse.created_at,
-        updated_at: statusResponse.updated_at,
-        status_id: statusResponse.status_id
-      }
-    });
-
-  } catch (error) {
-    console.error('HDFC payment status check error:', error);
-    
-    return NextResponse.json(
-      {
-        error: 'Failed to check payment status',
-        message: error instanceof Error ? error.message : 'Unknown error occurred'
-      },
-      { status: 500 }
-    );
-  }
-}
-
-// POST method for backward compatibility
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { order_id } = body;
-
-    if (!order_id) {
+    if (!transactions || transactions.length === 0) {
       return NextResponse.json(
-        { error: 'Missing required parameter: order_id' },
-        { status: 400 }
+        { 
+          success: false, 
+          error: 'Transaction not found',
+          order_id: orderId 
+        },
+        { status: 404 }
       );
     }
 
-    console.log('Checking HDFC payment status (POST) for order:', order_id);
+    // Get the most recent transaction
+    const transaction = transactions[0];
 
-    // Get payment status from HDFC
-    const statusResponse = await hdfcPaymentService.getPaymentStatus(order_id);
-
-    console.log('HDFC payment status response (POST, exact format):', {
-      order_id: statusResponse.order_id,
-      status: statusResponse.status,
-      status_id: statusResponse.status_id,
-      txn_id: statusResponse.txn_id,
-      amount: statusResponse.amount,
-      currency: statusResponse.currency
+    console.log('Transaction found:', {
+      order_id: transaction.order_id,
+      status: transaction.status,
+      amount: transaction.transaction_amount
     });
 
-    // Return the exact HDFC response format
     return NextResponse.json({
       success: true,
-      // Return the exact HDFC format as primary response
-      ...statusResponse,
-      // Also include simplified format for backward compatibility
-      payment_status: {
-        order_id: statusResponse.order_id,
-        status: statusResponse.status || statusResponse.order_status,
-        transaction_id: statusResponse.txn_id || statusResponse.transaction_id,
-        amount: statusResponse.amount,
-        currency: statusResponse.currency,
-        payment_method: statusResponse.payment_method,
-        customer_id: statusResponse.customer_id,
-        merchant_id: statusResponse.merchant_id,
-        created_at: statusResponse.date_created || statusResponse.created_at,
-        updated_at: statusResponse.updated_at,
-        status_id: statusResponse.status_id
+      transaction: {
+        order_id: transaction.order_id,
+        transaction_id: transaction.transaction_id || transaction.hdfc_transaction_id,
+        hdfc_transaction_id: transaction.hdfc_transaction_id,
+        status: transaction.status,
+        amount: transaction.transaction_amount,
+        currency: transaction.currency,
+        customer_email: transaction.customer_email,
+        created_at: transaction.created_at
       }
     });
 
   } catch (error) {
-    console.error('HDFC payment status check (POST) error:', error);
+    console.error('Error checking payment status:', error);
     
     return NextResponse.json(
-      {
+      { 
         error: 'Failed to check payment status',
-        message: error instanceof Error ? error.message : 'Unknown error occurred'
+        message: error instanceof Error ? error.message : 'Unknown error'
       },
       { status: 500 }
     );

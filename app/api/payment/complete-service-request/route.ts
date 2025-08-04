@@ -21,10 +21,36 @@ export async function POST(request: NextRequest) {
     });
 
     // Create server-side Supabase client with service role (bypasses RLS)
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error('Missing Supabase environment variables');
+      throw new Error('Supabase configuration is missing');
+    }
+    
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // Check if a service request already exists for this order ID
+    const { data: existingRequest, error: checkError } = await supabase
+      .from('service_requests')
+      .select('id')
+      .eq('notes', `Payment Order: ${orderId}`)
+      .single();
+
+    if (existingRequest) {
+      console.log('Service request already exists for order:', orderId);
+      return NextResponse.json({
+        success: true,
+        serviceRequest: existingRequest,
+        message: 'Service request already created for this payment'
+      });
+    }
+
+    console.log('Attempting to create service request with RPC function...');
+    
+    // Prepare notes with order ID
+    const requestNotes = notes ? `${notes}\nPayment Order: ${orderId}` : `Payment Order: ${orderId}`;
 
     // Use the system function to create service request (bypasses RLS)
     const { data: requestId, error: functionError } = await supabase
@@ -37,7 +63,34 @@ export async function POST(request: NextRequest) {
 
     if (functionError) {
       console.error('Service request function error:', functionError);
-      throw new Error(`Error creating service request: ${functionError.message}`);
+      
+      // Try fallback method - direct insert
+      console.log('RPC function failed, trying direct insert...');
+      
+      const { data: directInsertData, error: directInsertError } = await supabase
+        .from('service_requests')
+        .insert({
+          service_id: selectedServiceId,
+          requester_id: userId,
+          status: 'pending',
+          level: 1,
+          notes: requestNotes,
+          created_at: new Date().toISOString()
+        })
+        .select()
+        .single();
+        
+      if (directInsertError) {
+        console.error('Direct insert also failed:', directInsertError);
+        throw new Error(`Error creating service request: ${functionError.message} (RPC failed) and ${directInsertError.message} (direct insert failed)`);
+      }
+      
+      console.log('Service request created via direct insert:', directInsertData);
+      return NextResponse.json({
+        success: true,
+        serviceRequest: directInsertData,
+        message: 'Service request created successfully after payment (via direct insert)'
+      });
     }
 
     // Get the created service request details

@@ -4,25 +4,42 @@ import { Button } from '@/components/ui/button';
 import { Receipt } from 'lucide-react';
 
 interface ReceiptDownloadButtonProps {
-  orderId?: string;
-  transactionId?: string;
+  orderId?: string | null;
+  transactionId?: string | null;
 }
 
 export function ReceiptDownloadButton({ orderId, transactionId }: ReceiptDownloadButtonProps) {
   const handleDownload = () => {
-    if (!orderId) {
+    // Additional validation to ensure orderId is a valid string
+    if (!orderId || 
+        typeof orderId !== 'string' || 
+        orderId.trim() === '' || 
+        orderId === 'null' || 
+        orderId === 'undefined') {
       alert('Order ID is required to generate receipt');
       return;
     }
 
-    const params = new URLSearchParams();
-    params.append('order_id', orderId);
-    if (transactionId) {
-      params.append('transaction_id', transactionId);
-    }
+    try {
+      const params = new URLSearchParams();
+      params.append('order_id', orderId.trim());
+      
+      if (transactionId && 
+          typeof transactionId === 'string' && 
+          transactionId.trim() !== '' && 
+          transactionId !== 'null' && 
+          transactionId !== 'undefined') {
+        params.append('transaction_id', transactionId.trim());
+      }
 
-    // Open receipt in new tab
-    window.open(`/api/payment/receipt?${params.toString()}`, '_blank');
+      // Open receipt in new tab
+      const receiptUrl = `/api/payment/receipt?${params.toString()}`;
+      console.log('Opening receipt URL:', receiptUrl);
+      window.open(receiptUrl, '_blank');
+    } catch (error) {
+      console.error('Error generating receipt URL:', error);
+      alert('Error generating receipt. Please try again.');
+    }
   };
 
   return (

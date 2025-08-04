@@ -25,13 +25,21 @@ export interface HDFCSessionResponse {
 
 export interface HDFCPaymentResponse {
   order_id: string;
-  status: 'CHARGED' | 'FAILED' | 'PENDING'; // HDFC uses uppercase
+  status: 'CHARGED' | 'FAILED' | 'PENDING' | 'DECLINED'; // HDFC uses uppercase
   status_id?: string;
   transaction_id?: string;
   amount?: string;
+  currency?: string;
   payment_method?: string;
   bank_ref_no?: string;
   merchant_id?: string;
+  merchant_reference?: string;
+  customer_id?: string;
+  customer_email?: string;
+  customer_phone?: string;
+  gateway_response_code?: string;
+  gateway_response_message?: string;
+  gateway_reference_number?: string;
   signature: string;
   signature_algorithm?: string;
   gateway_transaction_id?: string;

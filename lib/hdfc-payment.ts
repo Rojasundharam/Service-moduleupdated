@@ -1,175 +1,152 @@
 import crypto from 'crypto';
-import {
-  HDFCConfig,
-  HDFCPaymentSession,
-  HDFCSessionResponse,
-  HDFCPaymentResponse,
-  HDFCRefundRequest,
-  HDFCRefundResponse,
-  HDFCOrderStatusResponse,
-  HDFCWebhookEvent,
-  PaymentEnvironment,
-} from './types/payment';
+
+export type PaymentEnvironment = 'sandbox' | 'production' | 'mock';
+
+export interface HDFCConfig {
+  apiKey: string;
+  merchantId: string;
+  paymentPageClientId: string;
+  responseKey: string;
+  environment: PaymentEnvironment;
+  baseUrl: string;
+  returnUrl: string;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+export interface HDFCPaymentSession {
+  order_id: string;
+  amount: string;
+  customer_id: string;
+  customer_email: string;
+  customer_phone: string;
+  payment_page_client_id: string;
+  return_url: string;
+  description: string;
+  first_name: string;
+  last_name: string;
+}
+
+export interface HDFCSessionResponse {
+  session_id?: string;
+  redirect_url?: string;
+  payment_links?: {
+    web?: string;
+    mobile?: string;
+  };
+  status?: string;
+  message?: string;
+}
+
+export interface HDFCOrderStatusResponse {
+  order_id: string;
+  status: string;
+  amount: string;
+  currency: string;
+  transaction_id?: string;
+  bank_ref_no?: string;
+  response_code?: string;
+  response_message?: string;
+  customer_id?: string;
+  merchant_id?: string;
+  payment_method?: string;
+  created_at?: string;
+  updated_at?: string;
+  customer_email?: string;
+}
+
+export interface HDFCRefundRequest {
+  order_id: string;
+  refund_amount: string;
+  refund_reason?: string;
+}
+
+export interface HDFCRefundResponse {
+  refund_ref_no: string;
+  status: string;
+  message: string;
+}
+
+export interface HDFCWebhookEvent {
+  order_id: string;
+  transaction_id: string;
+  amount: string;
+  currency: string;
+  status: string;
+  signature: string;
+  [key: string]: any;
+}
 
 class HDFCPaymentService {
   private config: HDFCConfig;
 
   constructor() {
     this.config = this.getConfig();
+    this.validateConfig();
   }
 
-  /**
-   * Get payment status from HDFC - exact API format matching documentation
-   */
   async getPaymentStatus(orderId: string): Promise<HDFCOrderStatusResponse> {
     this.validateConfig();
 
-    // Mock mode for testing - return exact HDFC format
-    if (process.env.HDFC_ENVIRONMENT === 'mock') {
-      console.log('HDFC Mock Mode: Returning mock order status in exact HDFC format');
-      
-      const mockResponse: HDFCOrderStatusResponse = {
-        customer_email: "test@jkkn.ac.in",
-        customer_phone: "9876543210",
-        customer_id: `cst_${orderId.substring(3, 15)}`,
-        status_id: 21,
-        status: "CHARGED",
-        id: `order_${orderId.substring(3)}_${Date.now()}`,
-        merchant_id: this.config.merchantId,
-        amount: 1000, // Mock amount
-        currency: "INR",
-        order_id: orderId,
-        date_created: new Date().toISOString(),
-        return_url: `${process.env.NEXT_PUBLIC_APP_URL}/payment/success`,
-        product_id: "",
-        payment_links: {
-          iframe: `https://smartgatewayuat.hdfcbank.com/merchant/ipay/${orderId}`,
-          web: `https://smartgatewayuat.hdfcbank.com/merchant/pay/${orderId}`,
-          mobile: `https://smartgatewayuat.hdfcbank.com/merchant/pay/${orderId}?mobile=true`
-        },
-        udf1: "",
-        udf2: "",
-        udf3: "",
-        udf4: "",
-        udf5: "",
-        udf6: "",
-        udf7: "",
-        udf8: "",
-        udf9: "",
-        udf10: "",
-        txn_id: `${this.config.merchantId}-${orderId}-1`,
-        payment_method_type: "NB",
-        auth_type: "THREE_DS",
-        payment_method: "NB_HDFC",
-        refunded: false,
-        amount_refunded: 0,
-        effective_amount: 1000,
-        resp_code: null,
-        resp_message: null,
-        bank_error_code: "",
-        bank_error_message: "",
-        txn_uuid: `mock_uuid_${Date.now()}`,
-        txn_detail: {
-          txn_id: `${this.config.merchantId}-${orderId}-1`,
-          order_id: orderId,
-          status: "CHARGED",
-          error_code: null,
-          net_amount: 1000,
-          surcharge_amount: null,
-          tax_amount: null,
-          txn_amount: 1000,
-          offer_deduction_amount: 0,
-          gateway_id: 12,
-          currency: "INR",
-          express_checkout: false,
-          redirect: true,
-          txn_uuid: `mock_uuid_${Date.now()}`,
-          gateway: "MOCK_GATEWAY",
-          error_message: "",
-          created: new Date().toISOString(),
-          txn_amount_breakup: `[{"name":"BASE","value":1000,"sno":1,"method":"ADD"}]`
-        },
-        payment_gateway_response: {
-          resp_code: "success",
-          rrn: "45903248",
-          created: new Date().toISOString(),
-          epg_txn_id: "40399371553295730",
-          resp_message: "No Error",
-          auth_id_code: "2732147",
-          txn_id: `${this.config.merchantId}-${orderId}-1`
-        },
-        gateway_id: 12,
-        gateway_reference_id: null,
-        offers: [],
-        
-        // Backward compatibility
-        order_status: "CHARGED",
-        transaction_id: `${this.config.merchantId}-${orderId}-1`,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
-
-      console.log('Mock HDFC Order Status Response:', {
-        order_id: mockResponse.order_id,
-        status: mockResponse.status,
-        status_id: mockResponse.status_id,
-        txn_id: mockResponse.txn_id,
-        amount: mockResponse.amount,
-        currency: mockResponse.currency
-      });
-
-      return mockResponse;
-    }
+    console.log('Getting payment status for order:', orderId);
+    console.log('Using config:', {
+      baseUrl: this.config.baseUrl,
+      merchantId: this.config.merchantId,
+      hasApiKey: !!this.config.apiKey
+    });
 
     try {
-      // Generate customer_id for header (required by HDFC API)
-      const customerId = this.generateCustomerId(orderId);
-
-      // Use exact headers from HDFC documentation
-      const response = await fetch(`${this.config.baseUrl}/orders/${orderId}`, {
+      // Extract customer ID from order ID if possible
+      const customerId = `CUST${orderId.substring(3, 11)}`;
+      
+      const url = `${this.config.baseUrl}/orders/${orderId}?customer_id=${customerId}`;
+      
+      console.log('Calling HDFC Order Status API:', url);
+      
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
-          'Authorization': this.getAuthHeader(), // Basic base_64_encoded_api_key
-          'Content-Type': 'application/json',    // Required by HDFC docs
-          'version': '2023-06-30',               // Required API version
-          'x-merchantid': this.config.merchantId, // Required by HDFC docs
-          'x-customerid': customerId,            // Required by HDFC docs
-        },
+          'Content-Type': 'application/json',
+          'Authorization': this.getAuthHeader(),
+          'version': '2023-06-30',
+          'x-merchantid': this.config.merchantId,
+          'x-customerid': customerId,
+          'x-resellerid': 'hdfc_reseller'
+        }
       });
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('HDFC Order Status API Error:', {
-          status: response.status,
-          statusText: response.statusText,
-          body: errorText,
-          orderId,
-          headers: {
-            'Authorization': 'Basic [REDACTED]',
-            'Content-Type': 'application/json',
-            'version': '2023-06-30',
-            'x-merchantid': this.config.merchantId,
-            'x-customerid': customerId
-          }
-        });
         throw new Error(`HDFC API Error: ${response.status} - ${errorText}`);
       }
 
-      const data: HDFCOrderStatusResponse = await response.json();
+      const data = await response.json();
       
-      console.log('HDFC Order Status Response (real API):', {
+      // Map HDFC response fields to our interface
+      const mappedResponse: HDFCOrderStatusResponse = {
         order_id: data.order_id,
-        status: data.status,
-        status_id: data.status_id,
-        txn_id: data.txn_id,
+        status: data.order_status || data.status,
         amount: data.amount,
-        currency: data.currency,
+        currency: data.currency || 'INR',
+        transaction_id: data.transaction_id || data.txn_id,
+        bank_ref_no: data.bank_ref_no || data.gateway_response?.rrn,
+        response_code: data.gateway_response?.resp_code || data.resp_code,
+        response_message: data.gateway_response?.resp_message || data.resp_message,
+        customer_id: data.customer_id,
+        merchant_id: data.merchant_id,
         payment_method: data.payment_method,
-        txn_detail: data.txn_detail,
-        payment_gateway_response: data.payment_gateway_response
+        created_at: data.created_at,
+        updated_at: data.updated_at
+      };
+      
+      console.log('HDFC Order Status Response:', {
+        order_id: mappedResponse.order_id,
+        status: mappedResponse.status,
+        transaction_id: mappedResponse.transaction_id,
+        amount: mappedResponse.amount
       });
-
-      return data;
+      
+      return mappedResponse;
     } catch (error) {
       console.error('Get payment status error:', error);
       throw new Error(`Failed to get payment status: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -180,7 +157,6 @@ class HDFCPaymentService {
    * Get configuration with environment variable support for URLs
    */
   private getConfig(): HDFCConfig {
-<<<<<<< HEAD
     const envVar = process.env.HDFC_ENVIRONMENT || 'sandbox';
     
     // Map environment names to standard values
@@ -191,15 +167,8 @@ class HDFCPaymentService {
     // Ensure URLs don't end with /session to prevent double appending
     const baseUrls = {
       sandbox: (process.env.HDFC_SANDBOX_URL || 'https://smartgatewayuat.hdfcbank.com').replace(/\/session$/, ''),
-      production: (process.env.HDFC_PRODUCTION_URL || 'https://smartgateway.hdfcbank.com').replace(/\/session$/, '')
-=======
-    const environment = (process.env.HDFC_ENVIRONMENT as PaymentEnvironment) || 'sandbox';
-    
-    // Support environment variables for URLs (as per HDFC docs)
-    const baseUrls = {
-      sandbox: process.env.HDFC_SANDBOX_URL || 'https://smartgatewayuat.hdfcbank.com',
-      production: process.env.HDFC_PRODUCTION_URL || 'https://smartgateway.hdfcbank.com'
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
+      production: (process.env.HDFC_PRODUCTION_URL || 'https://smartgateway.hdfcbank.com').replace(/\/session$/, ''),
+      mock: 'http://localhost:3000'
     };
     
     // Get base app URL with fallbacks
@@ -272,53 +241,90 @@ class HDFCPaymentService {
   verifySignature(params: Record<string, any>): boolean {
     try {
       const receivedSignature = params.signature;
+      const signatureAlgorithm = params.signature_algorithm || 'HMAC-SHA256';
+      
       if (!receivedSignature) {
         console.error('No signature found in payment response');
         return false;
       }
 
       // Step 1: Filter out signature and signature_algorithm from params
-      const filteredParams = { ...params };
-      delete filteredParams.signature;
-      delete filteredParams.signature_algorithm;
-
+      const filteredParams: Record<string, any> = {};
+      for (const [key, value] of Object.entries(params)) {
+        if (key !== 'signature' && key !== 'signature_algorithm') {
+          filteredParams[key] = value;
+        }
+      }
+      
       // Step 2: Sort parameters alphabetically by key
-      const sortedKeys = Object.keys(filteredParams).sort();
+      const sortedParams = Object.keys(filteredParams)
+        .sort()
+        .reduce((result: Record<string, any>, key) => {
+          result[key] = filteredParams[key];
+          return result;
+        }, {});
 
-      // Step 3: Create URL-encoded parameter string: key=value&key=value
-      const paramString = sortedKeys
-        .map(key => `${key}=${filteredParams[key]}`)
-        .join('&');
+      // Step 3: Create URL-encoded parameter string
+      let paramsString = '';
+      for (const key in sortedParams) {
+        const encodedKey = encodeURIComponent(key);
+        const encodedValue = encodeURIComponent(sortedParams[key]);
+        paramsString += `${encodedKey}=${encodedValue}&`;
+      }
+      paramsString = paramsString.substring(0, paramsString.length - 1);
 
       // Step 4: URL encode the entire parameter string
-      const encodedParamString = encodeURIComponent(paramString);
+      const encodedParamsString = encodeURIComponent(paramsString);
 
       // Step 5: HMAC-SHA256 with Response Key, output as base64
-      const computedHash = crypto
+      const computedHmac = crypto
         .createHmac('sha256', this.config.responseKey)
-        .update(encodedParamString)
+        .update(encodedParamsString)
         .digest('base64');
 
       // Step 6: URL encode the computed hash
-      const encodedComputedHash = encodeURIComponent(computedHash);
+      const encodedComputedHmac = encodeURIComponent(computedHmac);
 
-      console.log('HDFC Signature Verification:', {
-        paramString,
-        encodedParamString,
-        computedHash,
-        encodedComputedHash,
+      console.log('HDFC Signature verification:', {
         receivedSignature,
-        receivedSignatureDecoded: decodeURIComponent(receivedSignature)
+        computedHmac,
+        encodedComputedHmac,
+        paramsString,
+        encodedParamsString: encodedParamsString.substring(0, 100) + '...',
+        filteredParams,
+        algorithm: signatureAlgorithm,
+        responseKey: this.config.responseKey ? 'present' : 'missing'
       });
 
-      // Step 7: Compare with received signature (both encoded and decoded)
-      return receivedSignature === encodedComputedHash || 
-             decodeURIComponent(receivedSignature) === computedHash;
+      // Step 7: Compare with received signature
+      const decodedReceivedSignature = decodeURIComponent(receivedSignature);
+      const isValid = encodedComputedHmac === receivedSignature || 
+                      computedHmac === decodedReceivedSignature;
 
+      return isValid;
     } catch (error) {
       console.error('Signature verification error:', error);
       return false;
     }
+  }
+
+  /**
+   * Validate phone number format
+   */
+  validatePhoneNumber(phone: string): boolean {
+    // Indian mobile number validation
+    const phoneRegex = /^(\+91|91|0)?[6-9]\d{9}$/;
+    return phoneRegex.test(phone.replace(/\s+/g, ''));
+  }
+
+  /**
+   * Parse customer name into first and last name
+   */
+  parseCustomerName(fullName: string): { firstName: string; lastName: string } {
+    const nameParts = fullName.trim().split(' ');
+    const firstName = nameParts[0] || '';
+    const lastName = nameParts.slice(1).join(' ') || '';
+    return { firstName, lastName };
   }
 
   /**
@@ -327,66 +333,28 @@ class HDFCPaymentService {
   async createPaymentSession(sessionData: HDFCPaymentSession): Promise<HDFCSessionResponse> {
     this.validateConfig();
 
-    try {
-      // Check if we should use mock mode (only for explicit mock environment)
-      if (process.env.HDFC_ENVIRONMENT === 'mock') {
-        console.log('HDFC Mock Mode: Creating mock payment session');
-        return {
-          session_id: `mock_${Date.now()}`,
-          order_id: sessionData.order_id,
-          payment_links: {
-            web: `http://localhost:3000/payment/success?order_id=${sessionData.order_id}&status=CHARGED`,
-            mobile: `http://localhost:3000/payment/success?order_id=${sessionData.order_id}&status=CHARGED`
-          },
-          redirect_url: `http://localhost:3000/payment/success?order_id=${sessionData.order_id}&status=CHARGED`
-        };
-      }
-
       const apiUrl = `${this.config.baseUrl}/session`;
       
-      // Debug logging to identify the issue
-      console.log('HDFC Payment Session Debug:', {
+    console.log('Creating HDFC payment session:', {
         apiUrl,
-        baseUrl: this.config.baseUrl,
         environment: this.config.environment,
-        merchantId: this.config.merchantId,
-        hasApiKey: !!this.config.apiKey,
-        customerId: sessionData.customer_id,
         orderId: sessionData.order_id,
         amount: sessionData.amount
       });
 
-      const headers = {
-        'Content-Type': 'application/json',
-        'Authorization': this.getAuthHeader(),
-        'x-merchantid': this.config.merchantId,
-        'x-customerid': sessionData.customer_id,
-      };
-
-      console.log('HDFC Request Headers:', {
-        'Content-Type': headers['Content-Type'],
-        'Authorization': headers.Authorization ? 'Basic [REDACTED]' : 'Missing',
-        'x-merchantid': headers['x-merchantid'],
-        'x-customerid': headers['x-customerid']
-      });
-
-      console.log('HDFC Request Body:', sessionData);
-
+    try {
       const response = await fetch(apiUrl, {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': this.getAuthHeader(),
+          'x-merchantid': this.config.merchantId,
+        },
         body: JSON.stringify(sessionData),
       });
 
-      console.log('HDFC Response Status:', response.status);
-      console.log('HDFC Response Headers:', Object.fromEntries(response.headers.entries()));
-
       if (!response.ok) {
-<<<<<<< HEAD
-        const errorText = await response.text().catch(() => '(no body)');
-=======
         const errorText = await response.text();
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
         console.error('HDFC API Error Details:', {
           status: response.status,
           statusText: response.statusText,
@@ -394,7 +362,6 @@ class HDFCPaymentService {
           errorBody: errorText,
           headers: Object.fromEntries(response.headers.entries())
         });
-<<<<<<< HEAD
 
         // Handle specific HDFC errors
         if (response.status === 404) {
@@ -411,9 +378,6 @@ class HDFCPaymentService {
         }
 
         throw new Error(`HDFC API Error: ${response.status} ${response.statusText} ${errorText || '(empty response)'}`);
-=======
-        throw new Error(`HDFC API Error: ${response.status} - ${errorText}`);
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       }
 
       const data: HDFCSessionResponse = await response.json();
@@ -428,15 +392,12 @@ class HDFCPaymentService {
       return data;
     } catch (error) {
       console.error('Create payment session error:', error);
-<<<<<<< HEAD
       
       // If this is a network or API error, suggest mock mode for development
       if (error instanceof Error && (error.message.includes('404') || error.message.includes('fetch'))) {
         console.log('💡 Development tip: Set HDFC_ENVIRONMENT=mock in your .env.local for testing');
       }
       
-=======
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       throw new Error(`Failed to create payment session: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
@@ -487,89 +448,21 @@ class HDFCPaymentService {
   }
 
   /**
-   * Format amount for HDFC (always 2 decimal places)
+   * Mock payment session for development
    */
-  formatAmount(amount: number): string {
-    return amount.toFixed(2);
-  }
-
-  /**
-   * Parse customer name into first and last name
-   */
-  parseCustomerName(fullName: string): { firstName: string; lastName: string } {
-    const parts = fullName.trim().split(' ');
-    return {
-      firstName: parts[0] || '',
-      lastName: parts.slice(1).join(' ') || parts[0] || ''
-    };
-  }
-
-  /**
-   * Validate phone number format
-   */
-  validatePhoneNumber(phone: string): boolean {
-    // Indian phone number validation (10 digits, may start with +91)
-    const phoneRegex = /^(\+91[-\s]?)?[6-9]\d{9}$/;
-    return phoneRegex.test(phone.replace(/[\s-]/g, ''));
-  }
-
-  /**
-   * Format phone number for HDFC
-   */
-  formatPhoneNumber(phone: string): string {
-    const cleaned = phone.replace(/[\s-]/g, '');
-    if (cleaned.startsWith('+91')) {
-      return cleaned;
-    }
-    if (cleaned.startsWith('91') && cleaned.length === 12) {
-      return `+${cleaned}`;
-    }
-    if (cleaned.length === 10) {
-      return `+91 ${cleaned}`;
-    }
-    return phone;
-  }
-
-  /**
-   * Get return URL for payment response
-   */
-  getReturnUrl(): string {
-    return this.config.returnUrl;
-  }
-
-  /**
-   * Get success URL
-   */
-  getSuccessUrl(): string {
-    return this.config.successUrl;
-  }
-
-  /**
-   * Get cancel URL
-   */
-  getCancelUrl(): string {
-    return this.config.cancelUrl;
-  }
-
-  /**
-   * Map HDFC status values to our internal format
-   */
-  private mapHdfcStatus(hdfcStatus: string): string {
-    const statusMapping: Record<string, string> = {
-      'charged': 'CHARGED',
-      'failed': 'FAILED', 
-      'pending': 'PENDING',
-      'declined': 'DECLINED',
-      'cancelled': 'CANCELLED',
-      'refunded': 'REFUNDED'
-    };
+  async createMockPaymentSession(sessionData: HDFCPaymentSession): Promise<HDFCSessionResponse> {
+    console.log('Creating mock payment session:', sessionData);
     
-    return statusMapping[hdfcStatus.toLowerCase()] || hdfcStatus.toUpperCase();
+    // Simulate API delay
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
+    return {
+      session_id: `mock_session_${Date.now()}`,
+      redirect_url: `${this.config.successUrl}?order_id=${sessionData.order_id}&mock=true`,
+      status: 'success',
+      message: 'Mock payment session created successfully'
+    };
   }
 }
 
-// Export singleton instance
 export const hdfcPaymentService = new HDFCPaymentService();
-
-// Export class for testing
-export { HDFCPaymentService }; 

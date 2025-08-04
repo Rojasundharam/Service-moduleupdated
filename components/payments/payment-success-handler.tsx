@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
 interface PaymentSuccessHandlerProps {
-  orderId: string;
+  orderId: string | null;
 }
 
 export function PaymentSuccessHandler({ orderId }: PaymentSuccessHandlerProps) {
@@ -12,6 +12,17 @@ export function PaymentSuccessHandler({ orderId }: PaymentSuccessHandlerProps) {
   const [isProcessing, setIsProcessing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [hasAttempted, setHasAttempted] = useState(false);
+
+  // Don't process if orderId is null, undefined, or invalid
+  if (!orderId || 
+      typeof orderId !== 'string' || 
+      orderId.trim() === '' || 
+      orderId === 'null' || 
+      orderId === 'undefined') {
+    console.log('Invalid orderId in PaymentSuccessHandler:', orderId);
+    return null;
+  }
 
   useEffect(() => {
     const handleServiceRequestCreation = async () => {
@@ -79,11 +90,12 @@ export function PaymentSuccessHandler({ orderId }: PaymentSuccessHandlerProps) {
       }
     };
 
-    // Only run if we have a user and are still processing
-    if (user && isProcessing) {
+    // Only run if we have a user, are still processing, and haven't attempted yet
+    if (user && isProcessing && !hasAttempted) {
+      setHasAttempted(true);
       handleServiceRequestCreation();
     }
-  }, [user, orderId, isProcessing]);
+  }, [user, orderId, isProcessing, hasAttempted]);
 
   // Don't render anything if not processing a service request
   if (!isProcessing && !success && !error) {

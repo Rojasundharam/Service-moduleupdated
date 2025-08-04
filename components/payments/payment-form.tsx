@@ -7,11 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-<<<<<<< HEAD
 import { Loader2, CreditCard, User, Mail, Phone, IndianRupee, Lock, Shield } from 'lucide-react';
-=======
-import { Loader2, CreditCard, User, Mail, Phone, IndianRupee } from 'lucide-react';
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
 import { PaymentFormData } from '@/lib/types/payment';
 
 interface PaymentFormProps {
@@ -36,10 +32,10 @@ export default function PaymentForm({
     description: ''
   });
 
-  const [validationErrors, setValidationErrors] = useState<Partial<PaymentFormData>>({});
+  const [validationErrors, setValidationErrors] = useState<Partial<Record<keyof PaymentFormData, string>>>({});
 
   const validateForm = (): boolean => {
-    const errors: Partial<PaymentFormData> = {};
+    const errors: Partial<Record<keyof PaymentFormData, string>> = {};
 
     // Validate amount
     if (!formData.amount || formData.amount <= 0) {
@@ -165,7 +161,6 @@ export default function PaymentForm({
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-<<<<<<< HEAD
           {/* Payment Amount */}
           <div className="space-y-2">
             <Label htmlFor="amount" className="flex items-center gap-2">
@@ -184,6 +179,7 @@ export default function PaymentForm({
                 onChange={(e) => handleInputChange('amount', parseFloat(e.target.value) || 0)}
                 className={`pl-8 ${validationErrors.amount ? 'border-red-500' : ''}`}
                 placeholder="0.00"
+                disabled={isLoading}
               />
               <IndianRupee className="h-4 w-4 absolute left-2.5 top-3 text-gray-500" />
             </div>
@@ -194,29 +190,6 @@ export default function PaymentForm({
               <Shield className="h-3 w-3" />
               Amount will be validated server-side to prevent tampering
             </p>
-=======
-          {/* Amount */}
-          <div className="space-y-2">
-            <Label htmlFor="amount" className="flex items-center gap-2">
-              <IndianRupee className="h-4 w-4" />
-              Amount
-            </Label>
-            <Input
-              id="amount"
-              type="number"
-              placeholder="Enter amount"
-              min="1"
-              max="100000"
-              step="0.01"
-              value={formData.amount || ''}
-              onChange={(e) => handleInputChange('amount', parseFloat(e.target.value) || 0)}
-              className={validationErrors.amount ? 'border-red-500' : ''}
-              disabled={isLoading}
-            />
-            {validationErrors.amount && (
-              <p className="text-sm text-red-500">{validationErrors.amount}</p>
-            )}
->>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
           </div>
 
           {/* Customer Name */}
