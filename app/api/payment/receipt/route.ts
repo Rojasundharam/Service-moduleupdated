@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
+<<<<<<< HEAD
     // SECURITY: Validate order ID format to prevent injection
     if (!/^[A-Za-z0-9_-]+$/.test(orderId)) {
       return NextResponse.json(
@@ -31,12 +32,35 @@ export async function GET(request: NextRequest) {
       .from('transaction_details')
       .select('*')
       .eq('order_id', orderId)
+=======
+    // Create Supabase client
+    const supabase = await createClient();
+
+    // Fetch service request and payment data
+    const { data: serviceRequest, error } = await supabase
+      .from('service_requests')
+      .select(`
+        *,
+        services (
+          name,
+          description,
+          amount,
+          currency,
+          payment_method
+        )
+      `)
+      .eq('id', orderId.replace('ORD', '')) // Try to match service request
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       .single();
 
     let paymentData = {
       orderId,
       transactionId: transactionId || 'N/A',
+<<<<<<< HEAD
       amount: '0.00', // Default to 0, will be overridden by database data
+=======
+      amount: '100.00',
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       currency: 'INR',
       paymentMethod: 'HDFC SmartGateway',
       serviceName: 'Service Request',
@@ -46,6 +70,7 @@ export async function GET(request: NextRequest) {
       status: 'Completed'
     };
 
+<<<<<<< HEAD
     // SECURITY: Use validated data from transaction_details table
     if (transactionDetails) {
       paymentData = {
@@ -130,16 +155,55 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       receipt: paymentData
+=======
+    // If we found service request data, use it
+    if (serviceRequest && serviceRequest.services) {
+      paymentData = {
+        ...paymentData,
+        amount: serviceRequest.services.amount?.toFixed(2) || '100.00',
+        currency: serviceRequest.services.currency || 'INR',
+        serviceName: serviceRequest.services.name || 'Service Request',
+        serviceDescription: serviceRequest.services.description || 'Payment for service request'
+      };
+    }
+
+    // Try to get stored payment data from localStorage (for recent payments)
+    // This is passed via URL parameters from the success page
+    const amountParam = searchParams.get('amount');
+    const serviceParam = searchParams.get('service');
+    
+    if (amountParam) {
+      paymentData.amount = amountParam;
+    }
+    if (serviceParam) {
+      paymentData.serviceName = decodeURIComponent(serviceParam);
+    }
+
+    // Generate receipt HTML
+    const receiptHtml = generateReceiptHtml(paymentData);
+
+    // Return HTML response for printing/saving as PDF
+    return new Response(receiptHtml, {
+      headers: {
+        'Content-Type': 'text/html',
+        'Content-Disposition': `inline; filename="receipt-${orderId}.html"`
+      }
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     });
 
   } catch (error) {
     console.error('Receipt generation error:', error);
+<<<<<<< HEAD
     
     return NextResponse.json(
       {
         error: 'Failed to generate receipt',
         message: error instanceof Error ? error.message : 'Unknown error occurred'
       },
+=======
+    return NextResponse.json(
+      { error: 'Failed to generate receipt' },
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       { status: 500 }
     );
   }

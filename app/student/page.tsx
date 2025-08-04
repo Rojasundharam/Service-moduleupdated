@@ -241,6 +241,7 @@ export default function RequestServicePage() {
       // Use dynamic pricing from service data
       const serviceAmount = selectedService.amount || 100; // Fallback to 100 if no amount set
       
+<<<<<<< HEAD
       // Create payment session with service details and serviceId for validation
       const paymentData = {
         amount: serviceAmount, // This will be validated server-side against database
@@ -249,6 +250,15 @@ export default function RequestServicePage() {
         customerPhone: user.user_metadata?.phone || '+91 9876543210', // Default phone or get from user
         description: `Payment for ${selectedService.name} service request`,
         serviceId: selectedService.id // CRITICAL: Include serviceId for server-side validation
+=======
+      // Create payment session with service details
+      const paymentData = {
+        amount: serviceAmount,
+        customerName: user.user_metadata?.full_name || user.email || 'Student',
+        customerEmail: user.email || '',
+        customerPhone: user.user_metadata?.phone || '+91 9876543210', // Default phone or get from user
+        description: `Payment for ${selectedService.name} service request`
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       }
 
       console.log('Creating HDFC payment session:', {

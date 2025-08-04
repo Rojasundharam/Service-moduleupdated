@@ -479,6 +479,7 @@ export class TransactionTrackingService {
           order_id,
           transaction_id,
           payment_session_id,
+<<<<<<< HEAD
           hdfc_order_id,
           hdfc_transaction_id,
           bank_ref_no,
@@ -511,6 +512,17 @@ export class TransactionTrackingService {
           user_agent,
           request_headers,
           response_headers
+=======
+          status,
+          hdfc_response_raw,
+          form_data_received,
+          signature_verified,
+          created_at,
+          transaction_date,
+          ip_address,
+          user_agent,
+          test_case_id
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
         `)
         .eq('order_id', orderId)
         .order('created_at', { ascending: false });
@@ -543,10 +555,14 @@ export class TransactionTrackingService {
           order_id,
           vulnerability_type,
           event_data,
+<<<<<<< HEAD
           test_case_id,
           detected_at,
           ip_address,
           user_agent
+=======
+          test_case_id
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
         `)
         .eq('order_id', orderId)
         .order('created_at', { ascending: false });
@@ -556,6 +572,7 @@ export class TransactionTrackingService {
         throw new Error(`Failed to get security logs: ${error.message}`);
       }
 
+<<<<<<< HEAD
       // Map column names to match interface
       const mappedData = (data || []).map(item => ({
         ...item,
@@ -564,6 +581,9 @@ export class TransactionTrackingService {
       }));
 
       return mappedData;
+=======
+      return data || [];
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     } catch (error) {
       console.error('Get security logs error:', error);
       throw error;
@@ -580,12 +600,28 @@ export class TransactionTrackingService {
         .from('bank_test_cases')
         .select(`
           id,
+<<<<<<< HEAD
           test_scenario,
           test_description,
           test_case_id,
           expected_result,
           test_output,
           test_status,
+=======
+          test_case_id,
+          test_name,
+          test_description,
+          test_category,
+          test_scenario,
+          expected_result,
+          actual_result,
+          test_status,
+          execution_date,
+          execution_duration,
+          error_messages,
+          vulnerabilities_found,
+          test_output,
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
           created_at,
           updated_at
         `)
@@ -596,6 +632,7 @@ export class TransactionTrackingService {
         throw new Error(`Failed to get test cases: ${error.message}`);
       }
 
+<<<<<<< HEAD
       // Map column names to match interface
       const mappedData = (data || []).map(item => ({
         ...item,
@@ -607,6 +644,9 @@ export class TransactionTrackingService {
       }));
 
       return mappedData;
+=======
+      return data || [];
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     } catch (error) {
       console.error('Get test cases error:', error);
       throw error;
@@ -720,6 +760,7 @@ export class TransactionTrackingService {
   }
 
   /**
+<<<<<<< HEAD
    * Create a new transaction with security validation data
    */
   async createTransaction(params: {
@@ -767,6 +808,8 @@ export class TransactionTrackingService {
   }
 
   /**
+=======
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
    * Get complete transaction audit trail
    */
   async getTransactionAuditTrail(orderId: string): Promise<{

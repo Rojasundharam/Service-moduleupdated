@@ -180,6 +180,7 @@ class HDFCPaymentService {
    * Get configuration with environment variable support for URLs
    */
   private getConfig(): HDFCConfig {
+<<<<<<< HEAD
     const envVar = process.env.HDFC_ENVIRONMENT || 'sandbox';
     
     // Map environment names to standard values
@@ -191,6 +192,14 @@ class HDFCPaymentService {
     const baseUrls = {
       sandbox: (process.env.HDFC_SANDBOX_URL || 'https://smartgatewayuat.hdfcbank.com').replace(/\/session$/, ''),
       production: (process.env.HDFC_PRODUCTION_URL || 'https://smartgateway.hdfcbank.com').replace(/\/session$/, '')
+=======
+    const environment = (process.env.HDFC_ENVIRONMENT as PaymentEnvironment) || 'sandbox';
+    
+    // Support environment variables for URLs (as per HDFC docs)
+    const baseUrls = {
+      sandbox: process.env.HDFC_SANDBOX_URL || 'https://smartgatewayuat.hdfcbank.com',
+      production: process.env.HDFC_PRODUCTION_URL || 'https://smartgateway.hdfcbank.com'
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     };
     
     // Get base app URL with fallbacks
@@ -373,7 +382,11 @@ class HDFCPaymentService {
       console.log('HDFC Response Headers:', Object.fromEntries(response.headers.entries()));
 
       if (!response.ok) {
+<<<<<<< HEAD
         const errorText = await response.text().catch(() => '(no body)');
+=======
+        const errorText = await response.text();
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
         console.error('HDFC API Error Details:', {
           status: response.status,
           statusText: response.statusText,
@@ -381,6 +394,7 @@ class HDFCPaymentService {
           errorBody: errorText,
           headers: Object.fromEntries(response.headers.entries())
         });
+<<<<<<< HEAD
 
         // Handle specific HDFC errors
         if (response.status === 404) {
@@ -397,6 +411,9 @@ class HDFCPaymentService {
         }
 
         throw new Error(`HDFC API Error: ${response.status} ${response.statusText} ${errorText || '(empty response)'}`);
+=======
+        throw new Error(`HDFC API Error: ${response.status} - ${errorText}`);
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       }
 
       const data: HDFCSessionResponse = await response.json();
@@ -411,12 +428,15 @@ class HDFCPaymentService {
       return data;
     } catch (error) {
       console.error('Create payment session error:', error);
+<<<<<<< HEAD
       
       // If this is a network or API error, suggest mock mode for development
       if (error instanceof Error && (error.message.includes('404') || error.message.includes('fetch'))) {
         console.log('💡 Development tip: Set HDFC_ENVIRONMENT=mock in your .env.local for testing');
       }
       
+=======
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
       throw new Error(`Failed to create payment session: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }

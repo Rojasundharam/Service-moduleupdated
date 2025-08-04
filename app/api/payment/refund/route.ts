@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hdfcPaymentService } from '@/lib/hdfc-payment';
 import { HDFCRefundRequest } from '@/lib/types/payment';
+<<<<<<< HEAD
 import { createClient } from '@supabase/supabase-js';
+=======
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +27,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+<<<<<<< HEAD
     // SECURITY FIX: Validate refund amount against original transaction
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -103,6 +107,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
+=======
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     // Prepare refund data with required HDFC fields
     const refundData: HDFCRefundRequest = {
       order_id,
@@ -110,16 +116,23 @@ export async function POST(request: NextRequest) {
       refund_note: refund_note || `Refund for order ${order_id}`,
     };
 
+<<<<<<< HEAD
     console.log('Processing HDFC refund with validated data:', {
       order_id,
       refund_amount: refundData.refund_amount,
       original_amount: originalAmount,
       validated: true
+=======
+    console.log('Processing HDFC refund:', {
+      order_id,
+      refund_amount: refundData.refund_amount
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     });
 
     // Process refund with HDFC
     const refundResponse = await hdfcPaymentService.processRefund(refundData);
 
+<<<<<<< HEAD
     // Store refund record in database for audit trail
     try {
       await supabase
@@ -143,6 +156,8 @@ export async function POST(request: NextRequest) {
       // Continue with successful refund response even if logging fails
     }
 
+=======
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     console.log('HDFC refund processed successfully:', {
       refund_id: refundResponse.refund_id,
       order_id: refundResponse.order_id,
@@ -150,6 +165,7 @@ export async function POST(request: NextRequest) {
       status: refundResponse.status
     });
 
+<<<<<<< HEAD
     return NextResponse.json({
       success: true,
       refund: refundResponse,
@@ -159,6 +175,15 @@ export async function POST(request: NextRequest) {
         refundAmount: refund_amount,
         validated: true
       }
+=======
+    // Here you would typically save the refund response to your database
+    // Example: await saveRefundResponse(refundResponse);
+
+    return NextResponse.json({
+      success: true,
+      refund: refundResponse,
+      message: 'Refund processed successfully'
+>>>>>>> 30fcdd3a1db3c6f39a8e5fcf6919cd8f42087813
     });
 
   } catch (error) {
